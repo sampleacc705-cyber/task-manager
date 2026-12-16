@@ -1,0 +1,24 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f4f5f7; color: #1f2328; }
+.app { max-width: 640px; margin: 48px auto; padding: 24px; background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+h1 { margin: 0; font-size: 1.6rem; }
+.count { background: #e7f0ff; color: #1d4ed8; padding: 4px 12px; border-radius: 999px; font-weight: 600; font-size: .9rem; }
+.add { display: flex; gap: 8px; margin-bottom: 16px; }
+.add input { padding: 10px; border: 1px solid #d0d7de; border-radius: 8px; font-size: 1rem; }
+.add input:first-child { flex: 1; min-width: 0; }
+button { padding: 10px 16px; border: 0; border-radius: 8px; background: #1d4ed8; color: #fff; font-size: 1rem; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+.list { list-style: none; padding: 0; margin: 0; }
+.list li { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid #eef0f2; }
+.list label { flex: 1; display: flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }
+.list input[type=checkbox] { width: 18px; height: 18px; }
+.title { overflow-wrap: anywhere; }
+li.done .title { text-decoration: line-through; color: #8c959f; }
+.due { font-size: .85rem; color: #57606a; white-space: nowrap; }
+.due.overdue { color: #cf222e; font-weight: 600; }
+.delete { background: transparent; color: #8c959f; padding: 4px 8px; }
+.delete:hover { color: #cf222e; background: #fff0f0; }
+.error { color: #cf222e; }
+.muted { color: #8c959f; }
+@media (max-width: 480px) { .add { flex-wrap: wrap; } .add input:first-child { flex-basis: 100%; } }
