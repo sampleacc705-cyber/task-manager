@@ -18,6 +18,22 @@ Kanban-style task board. React (Vite) front end on http://localhost:3000, Expres
 
 `npm run dev` creates the `tasks` table if it is missing (`server/schema.sql`), then starts the API on port 4000 and the front end on port 3000. Open http://localhost:3000.
 
+## Signing in
+
+The app opens on a sign-in page; nobody can see or change tasks without signing in (the API refuses task requests without a valid session).
+
+Create an account (or set a new password for an existing one) in the project folder:
+
+```bash
+npm run set-password -- you@example.com
+```
+
+It asks for the password twice (at least 8 characters) without showing it. Setting a new password signs that account out everywhere. The **Forgot password?** link on the sign-in page explains the same command, because the app doesn't send emails.
+
+- Passwords are stored as salted scrypt hashes; sessions last 7 days in an HttpOnly, SameSite=Strict cookie.
+- After 5 wrong passwords for an email, that email is locked for 15 minutes.
+- All signed-in accounts share the same tasks.
+
 ## Using the board
 
 - **Columns:** Started, On Going, Completed. Drag a card to another column, or use its `…` menu (Move to …, Edit, Delete).
@@ -28,6 +44,12 @@ Kanban-style task board. React (Vite) front end on http://localhost:3000, Expres
 Existing tasks keep their data: `npm run dev` adds the board's columns (status, category, description, progress) to the `tasks` table on start.
 
 ## API
+
+- `POST /api/auth/login` `{ email, password }` → sets the session cookie
+- `POST /api/auth/logout`
+- `GET /api/auth/me` → `{ user }` (`null` when signed out)
+
+All `/api/tasks` routes need a signed-in session (401 otherwise):
 
 - `GET /api/tasks` → `{ tasks, openCount }`
 - `POST /api/tasks` `{ title, dueDate?, category?, description?, status?, progress? }`

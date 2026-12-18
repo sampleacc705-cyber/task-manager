@@ -1,10 +1,14 @@
 import express from 'express';
 import cors from 'cors';
 import { pool } from './db.js';
+import { authRouter, requireAuth } from './auth.js';
 
 const app = express();
 app.use(cors({ origin: 'http://localhost:3000' }));
 app.use(express.json());
+
+app.use('/api/auth', authRouter);
+app.use('/api/tasks', requireAuth); // every task request needs a signed-in user
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const STATUSES = ['todo', 'in_progress', 'done'];

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "db:init": "node server/init-db.js",
+    "set-password": "node server/set-password.js",
     "dev": "npm run db:init && concurrently -n api,web -c blue,green \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "node --watch server/index.js",
     "dev:client": "vite client --port 3000 --strictPort"
