@@ -3,6 +3,8 @@ export async function api(path, options = {}) {
     headers: { 'Content-Type': 'application/json' },
     ...options,
   });
+  // A 401 anywhere but the sign-in call means the session ended: send the user to the sign-in page.
+  if (res.status === 401 && path !== '/auth/login') window.dispatchEvent(new Event('auth:signed-out'));
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || `Request failed (${res.status})`);

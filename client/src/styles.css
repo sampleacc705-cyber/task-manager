@@ -150,3 +150,27 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .overview { grid-template-columns: 1fr; }
   .field-row { flex-direction: column; }
 }
+
+/* ---------- sign-in pages ---------- */
+.auth-page { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: radial-gradient(circle at 20% 10%, #e4dcff 0, transparent 45%), radial-gradient(circle at 85% 90%, #dfe7ff 0, transparent 40%), var(--bg); }
+.auth-card { width: min(400px, 100%); background: var(--surface); border-radius: 20px; padding: 32px 28px; box-shadow: 0 20px 60px rgba(28, 11, 69, .12); }
+.auth-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: var(--sidebar); margin-bottom: 24px; }
+.auth-brand .logo span { background: var(--accent); }
+.auth-brand .logo span:first-child { background: #a58cff; }
+.auth-card h1 { font-size: 22px; }
+.auth-subtitle { margin-top: 6px; line-height: 1.5; }
+.auth-form { display: flex; flex-direction: column; gap: 16px; margin-top: 22px; }
+.auth-form .field input { border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; background: var(--surface); width: 100%; }
+.field-label-row { display: flex; justify-content: space-between; align-items: baseline; }
+.auth-link { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 12px; }
+.auth-link:hover { text-decoration: underline; }
+.auth-error { color: var(--danger); font-size: 13px; min-height: 18px; margin: -6px 0 -4px; }
+.auth-submit { justify-content: center; width: 100%; padding: 12px 16px; text-decoration: none; }
+.auth-steps { margin: 20px 0 24px; padding-left: 20px; line-height: 1.6; display: flex; flex-direction: column; gap: 8px; }
+.auth-steps pre { margin: 6px 0 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-x: auto; font-size: 12px; }
+.center-note { text-align: center; margin-top: 30vh; }
+
+/* ---------- signed-in user in the top bar ---------- */
+.topbar-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.user-email { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+@media (max-width: 760px) { .user-email { display: none; } }
