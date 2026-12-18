@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, COLUMNS } from './api.js';
-import { BoardIcon, PlusIcon, SearchIcon } from './Icons.jsx';
+import { PlusIcon, SearchIcon } from './Icons.jsx';
 import TaskCard from './TaskCard.jsx';
 import TaskModal from './TaskModal.jsx';
 import Overview from './Overview.jsx';
 
-export default function Board({ user, onSignOut }) {
+export default function Board() {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -89,30 +89,20 @@ export default function Board({ user, onSignOut }) {
   }
 
   return (
-    <div className="shell">
-      <nav className="sidebar" aria-label="Main">
-        <div className="logo" aria-hidden="true"><span /><span /><span /></div>
-        <a className="nav-item active" href="#board" aria-current="page" title="Board"><BoardIcon /></a>
-      </nav>
+    <>
+      <div className="page-toolbar">
+        <label className="search">
+          <SearchIcon />
+          <input type="search" placeholder="Search tasks" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search tasks" />
+        </label>
+        <span className="count" data-testid="open-count">{openCount} open</span>
+      </div>
 
-      <div className="main">
-        <header className="topbar">
-          <label className="search">
-            <SearchIcon />
-            <input type="search" placeholder="Search tasks" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search tasks" />
-          </label>
-          <div className="topbar-right">
-            <span className="count" data-testid="open-count">{openCount} open</span>
-            <span className="user-email" title={user.email}>{user.email}</span>
-            <button className="btn-ghost" onClick={onSignOut}>Sign out</button>
-          </div>
-        </header>
-
-        {error && (
-          <p className="error" role="alert">
-            {error} <button className="link" onClick={() => setError('')}>Dismiss</button>
-          </p>
-        )}
+      {error && (
+        <p className="error" role="alert">
+          {error} <button className="link" onClick={() => setError('')}>Dismiss</button>
+        </p>
+      )}
 
         <div className="content">
           <section className="board-panel" id="board">
@@ -168,7 +158,6 @@ export default function Board({ user, onSignOut }) {
 
           <Overview tasks={tasks} />
         </div>
-      </div>
 
       {modal && (
         <TaskModal
@@ -180,6 +169,6 @@ export default function Board({ user, onSignOut }) {
           onClose={closeModal}
         />
       )}
-    </div>
+    </>
   );
 }

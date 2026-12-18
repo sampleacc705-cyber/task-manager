@@ -60,7 +60,7 @@ async function userFromRequest(req) {
   const token = readCookie(req, SESSION_COOKIE);
   if (!token) return null;
   const { rows } = await pool.query(
-    `SELECT u.id, u.email FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.email, NULLIF(u.name, '') AS name FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [sha256(token)]
   );
@@ -114,7 +114,7 @@ authRouter.post('/login', async (req, res, next) => {
       return res.status(429).json({ error: `Too many attempts. Try again in ${Math.ceil(wait / 60000)} minutes.` });
     }
 
-    const { rows } = await pool.query('SELECT id, email, password_hash FROM users WHERE email = $1', [email]);
+    const { rows } = await pool.query("SELECT id, email, NULLIF(name, '') AS name, password_hash FROM users WHERE email = $1", [email]);
     const user = rows[0];
     const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !ok) {
@@ -125,7 +125,7 @@ authRouter.post('/login', async (req, res, next) => {
     failures.delete(email);
     await pool.query('DELETE FROM sessions WHERE expires_at <= now()');
     await startSession(res, user.id);
-    res.json({ user: { id: user.id, email: user.email } });
+    res.json({ user: { id: user.id, email: user.email, name: user.name } });
   } catch (e) { next(e); }
 });
 

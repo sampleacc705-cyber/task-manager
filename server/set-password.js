@@ -1,5 +1,6 @@
 // Creates an account, or sets a new password for an existing one.
 //   npm run set-password -- you@example.com
+//   npm run set-password -- you@example.com "Display name"   (name shown as lead owner)
 import readline from 'node:readline';
 import { pool } from './db.js';
 import { hashPassword, MIN_PASSWORD_LENGTH, normaliseEmail } from './auth.js';
@@ -32,7 +33,7 @@ function hiddenPrompt() {
 async function main() {
   const email = normaliseEmail(process.argv[2]);
   if (!EMAIL_RE.test(email)) {
-    console.error('Usage: npm run set-password -- you@example.com');
+    console.error('Usage: npm run set-password -- you@example.com ["Display name"]');
     return 1;
   }
 
@@ -49,11 +50,13 @@ async function main() {
     return 1;
   }
 
+  const name = String(process.argv[3] ?? '').trim().slice(0, 80);
   const { rows } = await pool.query(
-    `INSERT INTO users (email, password_hash) VALUES ($1, $2)
-     ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash
+    `INSERT INTO users (email, password_hash, name) VALUES ($1, $2, $3)
+     ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash,
+       name = CASE WHEN EXCLUDED.name <> '' THEN EXCLUDED.name ELSE users.name END
      RETURNING id, (xmax = 0) AS created`,
-    [email, await hashPassword(password)]
+    [email, await hashPassword(password), name]
   );
   // A new password signs the account out everywhere.
   await pool.query('DELETE FROM sessions WHERE user_id = $1', [rows[0].id]);
