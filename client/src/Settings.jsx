@@ -17,7 +17,7 @@ export default function Settings({ user, onSignOut, navigate }) {
   useEffect(() => {
     // Drop ?google=... so a reload doesn't show the message again.
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
-    api('/google/status').then((s) => setConnected(s.connected), (e) => setError(e.message));
+    api('/google/status').then((s) => { setConnected(s.connected); if (s.syncError) setError(s.syncError); }, (e) => setError(e.message));
     // Coming back with the browser's Back button can restore this page as it was left.
     const onShow = (e) => { if (e.persisted) setBusy(false); };
     window.addEventListener('pageshow', onShow);
@@ -70,7 +70,7 @@ export default function Settings({ user, onSignOut, navigate }) {
         <section className="panel setting-row" aria-labelledby="google-title">
           <div>
             <h2 className="panel-title" id="google-title">Google Calendar</h2>
-            <p className="muted">Allow this app to use your Google Calendar.</p>
+            <p className="muted">Tasks with a due date are added to your Google Calendar, and your Google events show on the Calendar page.</p>
           </div>
           <div className="setting-action">
             {connected === null && !error && <span className="muted">Loading…</span>}

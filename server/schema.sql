@@ -46,3 +46,13 @@ CREATE TABLE IF NOT EXISTS google_connections (
   refresh_token_encrypted TEXT NOT NULL,         -- AES-256-GCM; the key is TOKEN_ENCRYPTION_KEY in .env
   connected_at            TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Which Google event shows which task, per connected account. A row outlives its task
+-- until the event has been deleted at Google, so task_id is not a foreign key.
+CREATE TABLE IF NOT EXISTS task_google_events (
+  user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  task_id  INTEGER NOT NULL,
+  event_id TEXT NOT NULL,
+  synced   TEXT,                                 -- the event as last sent; NULL: send it again
+  PRIMARY KEY (user_id, task_id)
+);

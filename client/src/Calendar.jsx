@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, formatDate, todayISO } from './api.js';
 import { PlusIcon } from './Icons.jsx';
+import EventModal from './EventModal.jsx';
 import Sidebar from './Sidebar.jsx';
 import TaskModal from './TaskModal.jsx';
 
@@ -35,8 +36,11 @@ export default function Calendar({ user, onSignOut, navigate }) {
   const [connected, setConnected] = useState(null); // null: not known yet
   const [error, setError] = useState('');
   const [modal, setModal] = useState(null); // { task } to edit, { date } to create
+  const [editing, setEditing] = useState(null); // the Google event being edited
+  const [version, setVersion] = useState(0); // goes up to load the events again
 
   const closeModal = useCallback(() => setModal(null), []);
+  const closeEvent = useCallback(() => setEditing(null), []);
   const loadTasks = useCallback(() => api('/tasks').then((d) => setTasks(d.tasks), (e) => setError(e.message)), []);
   useEffect(() => { loadTasks(); }, [loadTasks]);
 
@@ -61,14 +65,20 @@ export default function Calendar({ user, onSignOut, navigate }) {
     let current = true; // false once another month is chosen, so a late answer is ignored
     const days = daysOf(month);
     const range = new URLSearchParams({ from: days[0].toISOString(), to: addDays(days.at(-1), 1).toISOString() });
-    setEvents([]);
     setError('');
     api(`/google/events?${range}`).then(
       (d) => { if (current) { setConnected(d.connected); setEvents(d.events); } },
       (e) => { if (current) setError(e.message); }
     );
     return () => { current = false; };
-  }, [month]);
+  }, [month, version]);
+
+  // Failures are shown in the form, which stays open.
+  async function changeEvent(options) {
+    await api(`/google/events/${encodeURIComponent(editing.id)}`, options);
+    setEditing(null);
+    setVersion((v) => v + 1);
+  }
 
   const move = (n) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
   const days = daysOf(month);
@@ -119,9 +129,9 @@ export default function Calendar({ user, onSignOut, navigate }) {
                       <button key={`t${t.id}`} className={`cal-item cal-task ${t.done ? 'done' : ''}`} title={`Edit task: ${t.title}`} onClick={(e) => { e.stopPropagation(); setModal({ task: t }); }}>{t.title}</button>
                     ))}
                     {spans.filter((s) => s.days[0] <= key && key <= s.days[1]).map(({ event, days: [first] }) => (
-                      <a key={event.id} className="cal-item cal-event" href={event.link} target="_blank" rel="noreferrer" title={event.title} onClick={(e) => e.stopPropagation()}>
+                      <button key={event.id} className="cal-item cal-event" title={`Edit Google event: ${event.title}`} onClick={(e) => { e.stopPropagation(); setEditing(event); }}>
                         {!event.allDay && first === key && `${timeOf(event)} `}{event.title}
-                      </a>
+                      </button>
                     ))}
                   </div>
                 );
@@ -140,6 +150,14 @@ export default function Calendar({ user, onSignOut, navigate }) {
           onSave={save}
           onDelete={() => remove(modal.task)}
           onClose={closeModal}
+        />
+      )}
+      {editing && (
+        <EventModal
+          event={editing}
+          onSave={(fields) => changeEvent({ method: 'PATCH', body: JSON.stringify(fields) })}
+          onDelete={() => changeEvent({ method: 'DELETE' })}
+          onClose={closeEvent}
         />
       )}
     </div>

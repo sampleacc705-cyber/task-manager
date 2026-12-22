@@ -2,13 +2,13 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { pool } from './db.js';
 import { readCookie } from './auth.js';
+import { deleteEvent, listEvents, putTaskEvent, taskEvent, taskEventId, updateEvent } from './googleCalendar.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/calendar';
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const SETTINGS_URL = 'http://localhost:3000/settings';
-const EVENTS_URL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 const REQUEST_TIMEOUT_MS = 10_000;
 
 const STATE_COOKIE = 'google_oauth_state';
@@ -81,44 +81,127 @@ async function getAccessToken(refreshToken) {
   return body.access_token;
 }
 
-async function listEvents(accessToken, from, to) {
-  const events = [];
-  let pageToken;
-  do {
-    const query = new URLSearchParams({
-      timeMin: from, timeMax: to, singleEvents: 'true', orderBy: 'startTime', maxResults: '2500',
-      fields: 'nextPageToken,items(id,summary,htmlLink,start,end)',
-      ...(pageToken && { pageToken }),
-    });
-    const res = await fetch(`${EVENTS_URL}?${query}`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const reason = body.error?.errors?.[0]?.reason ?? res.status;
-      throw Object.assign(new Error(`calendar request failed: ${reason}`), { reason });
-    }
-    events.push(...(body.items ?? []));
-    pageToken = body.nextPageToken;
-  } while (pageToken);
-
-  return events.map((e) => ({
-    id: e.id,
-    title: e.summary || '(No title)',
-    link: e.htmlLink,
-    allDay: Boolean(e.start.date),
-    start: e.start.date ?? e.start.dateTime,
-    end: e.end.date ?? e.end.dateTime,
-  }));
-}
-
 // True when Google no longer accepts the token (including when it was already revoked).
 async function revoke(token) {
   const res = await postForm(REVOKE_URL, { token });
   if (res.ok) return true;
   const body = await res.json().catch(() => ({}));
   return body.error === 'invalid_token';
+}
+
+// ---------- access for one user ----------
+
+const userError = (message) => Object.assign(new Error(message), { userMessage: message });
+
+// An access token for the user, or null when they have not connected Google.
+async function accessTokenFor(userId) {
+  const { rows } = await pool.query('SELECT refresh_token_encrypted FROM google_connections WHERE user_id = $1', [userId]);
+  if (!rows.length) return null;
+  const problem = configError();
+  if (problem) throw userError(problem);
+
+  const encrypted = rows[0].refresh_token_encrypted;
+  let refreshToken;
+  try {
+    refreshToken = decrypt(encrypted, userId);
+  } catch {
+    throw userError('The saved Google connection can no longer be read. In Settings, disconnect Google and connect it again.');
+  }
+  const accessToken = await getAccessToken(refreshToken);
+  if (!accessToken) {
+    // Expired or removed at Google. Only that token's row goes, in case the user has just reconnected.
+    await pool.query('DELETE FROM google_connections WHERE user_id = $1 AND refresh_token_encrypted = $2', [userId, encrypted]);
+    throw userError('The Google connection has expired. Connect Google again in Settings.');
+  }
+  return accessToken;
+}
+
+function explain(e) {
+  if (e.reason === 'accessNotConfigured') {
+    return 'The Google Calendar API is turned off. Turn it on for this project in Google Cloud, wait a few minutes, then reload.';
+  }
+  if (e.status === 403) return 'Google did not allow this change. You may not be able to edit this event.';
+  return 'Could not reach your Google Calendar. Please try again.';
+}
+
+// ---------- tasks -> Google Calendar ----------
+
+// Makes the user's calendar match the tasks that have a due date. It compares everything with what
+// was last sent, so a change that failed (Google unreachable, app closed) is sent the next time.
+async function syncNow(userId) {
+  const accessToken = await accessTokenFor(userId);
+  if (!accessToken) return;
+  const { rows: tasks } = await pool.query('SELECT id, title, description, due_date, done, created_at FROM tasks WHERE due_date IS NOT NULL ORDER BY id');
+  const { rows: sent } = await pool.query('SELECT task_id, event_id, synced FROM task_google_events WHERE user_id = $1', [userId]);
+  const sentByTask = new Map(sent.map((row) => [row.task_id, row]));
+
+  // One event Google rejects must not hold up the others; anything wider (access, network) stops the run.
+  let rejected;
+  const attempt = async (action) => {
+    try {
+      await action();
+    } catch (e) {
+      if (![400, 404, 409, 410].includes(e.status)) throw e;
+      rejected = e;
+    }
+  };
+
+  for (const task of tasks) {
+    const event = taskEvent(task);
+    const synced = JSON.stringify(event);
+    if (sentByTask.get(task.id)?.synced === synced) continue;
+    const eventId = taskEventId(task);
+    await attempt(async () => {
+      await putTaskEvent(accessToken, eventId, event);
+      await pool.query(
+        `INSERT INTO task_google_events (user_id, task_id, event_id, synced) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (user_id, task_id) DO UPDATE SET event_id = EXCLUDED.event_id, synced = EXCLUDED.synced`,
+        [userId, task.id, eventId, synced]
+      );
+    });
+  }
+
+  const dated = new Set(tasks.map((t) => t.id));
+  for (const row of sent.filter((r) => !dated.has(r.task_id))) {
+    await attempt(async () => {
+      await deleteEvent(accessToken, row.event_id);
+      await pool.query('DELETE FROM task_google_events WHERE user_id = $1 AND task_id = $2', [userId, row.task_id]);
+    });
+  }
+  if (rejected) throw rejected;
+}
+
+const syncs = new Map(); // userId -> { running, again }
+const syncErrors = new Map(); // userId -> message from the last sync, if it failed
+
+// One sync at a time per user; changes made meanwhile cause one more run afterwards. Never throws.
+async function syncUser(userId) {
+  const active = syncs.get(userId);
+  if (active) { active.again = true; return; }
+  const state = { again: false };
+  syncs.set(userId, state);
+  try {
+    do {
+      state.again = false;
+      await syncNow(userId);
+    } while (state.again);
+    syncErrors.delete(userId);
+  } catch (e) {
+    console.error(`Google sync: ${e.message}`);
+    syncErrors.set(userId, e.userMessage ?? explain(e));
+  } finally {
+    syncs.delete(userId);
+  }
+}
+
+// Tasks are shared, so every connected account's calendar is updated. Runs in the background.
+export async function syncTasks() {
+  try {
+    const { rows } = await pool.query('SELECT user_id FROM google_connections');
+    await Promise.all(rows.map((row) => syncUser(row.user_id)));
+  } catch (e) {
+    console.error(`Google sync: ${e.message}`);
+  }
 }
 
 // ---------- sign-ins in progress ----------
@@ -137,48 +220,51 @@ export const googleRouter = express.Router();
 googleRouter.get('/status', async (req, res, next) => {
   try {
     const { rowCount } = await pool.query('SELECT 1 FROM google_connections WHERE user_id = $1', [req.user.id]);
-    res.json({ connected: rowCount > 0 });
+    res.json({ connected: rowCount > 0, syncError: syncErrors.get(req.user.id) ?? null });
   } catch (e) { next(e); }
 });
 
-googleRouter.get('/events', async (req, res, next) => {
+// Runs a route that talks to Google Calendar and turns failures into messages for the page.
+const calendarRoute = (handler) => async (req, res) => {
   try {
-    const from = new Date(req.query.from);
-    const to = new Date(req.query.to);
-    if (!(from < to)) return res.status(400).json({ error: 'from and to must be dates, with from first' });
+    await handler(req, res);
+  } catch (e) {
+    console.error(`Google Calendar: ${e.message}`);
+    res.status(e.userMessage ? 409 : 502).json({ error: e.userMessage ?? explain(e) });
+  }
+};
 
-    const { rows } = await pool.query('SELECT refresh_token_encrypted FROM google_connections WHERE user_id = $1', [req.user.id]);
-    if (!rows.length) return res.json({ connected: false, events: [] });
-    const problem = configError();
-    if (problem) return res.status(503).json({ error: problem });
+googleRouter.get('/events', calendarRoute(async (req, res) => {
+  const from = new Date(req.query.from);
+  const to = new Date(req.query.to);
+  if (!(from < to)) return res.status(400).json({ error: 'from and to must be dates, with from first' });
+  const accessToken = await accessTokenFor(req.user.id);
+  if (!accessToken) return res.json({ connected: false, events: [] });
+  syncUser(req.user.id); // catches up on anything that failed earlier
+  res.json({ connected: true, events: await listEvents(accessToken, from.toISOString(), to.toISOString()) });
+}));
 
-    let refreshToken;
-    try {
-      refreshToken = decrypt(rows[0].refresh_token_encrypted, req.user.id);
-    } catch {
-      return res.status(409).json({ error: 'The saved Google connection can no longer be read. In Settings, disconnect Google and connect it again.' });
-    }
+const NOT_CONNECTED = { error: 'Google is not connected. Connect it in Settings.' };
 
-    try {
-      const accessToken = await getAccessToken(refreshToken);
-      if (!accessToken) {
-        // Expired or removed at Google. Only that token's row goes, in case the user has just reconnected.
-        await pool.query(
-          'DELETE FROM google_connections WHERE user_id = $1 AND refresh_token_encrypted = $2',
-          [req.user.id, rows[0].refresh_token_encrypted]
-        );
-        return res.status(409).json({ error: 'The Google connection has expired. Connect Google again in Settings.' });
-      }
-      res.json({ connected: true, events: await listEvents(accessToken, from.toISOString(), to.toISOString()) });
-    } catch (e) {
-      console.error(`Google events: ${e.message}`);
-      const error = e.reason === 'accessNotConfigured'
-        ? 'The Google Calendar API is turned off. Turn it on for this project in Google Cloud, wait a few minutes, then reload.'
-        : 'Could not load your Google events. Please try again.';
-      res.status(502).json({ error });
-    }
-  } catch (e) { next(e); }
-});
+googleRouter.patch('/events/:id', calendarRoute(async (req, res) => {
+  const { allDay, start, end } = req.body;
+  const title = String(req.body.title ?? '').trim();
+  if (!title || title.length > 200) return res.status(400).json({ error: 'Title must be 1 to 200 characters' });
+  const format = allDay ? /^\d{4}-\d{2}-\d{2}$/ : /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/;
+  const valid = [start, end].every((v) => typeof v === 'string' && format.test(v) && !Number.isNaN(Date.parse(v)));
+  if (!valid || (allDay ? end <= start : end < start)) return res.status(400).json({ error: 'The end must be after the start' });
+  const accessToken = await accessTokenFor(req.user.id);
+  if (!accessToken) return res.status(409).json(NOT_CONNECTED);
+  await updateEvent(accessToken, req.params.id, { title, allDay: Boolean(allDay), start, end });
+  res.status(204).end();
+}));
+
+googleRouter.delete('/events/:id', calendarRoute(async (req, res) => {
+  const accessToken = await accessTokenFor(req.user.id);
+  if (!accessToken) return res.status(409).json(NOT_CONNECTED);
+  await deleteEvent(accessToken, req.params.id);
+  res.status(204).end();
+}));
 
 googleRouter.post('/connect', (req, res) => {
   const problem = configError();
@@ -213,6 +299,7 @@ googleRouter.post('/disconnect', async (req, res, next) => {
       'DELETE FROM google_connections WHERE user_id = $1 RETURNING refresh_token_encrypted',
       [req.user.id]
     );
+    syncErrors.delete(req.user.id);
     let revoked = true;
     if (rows.length) {
       try {
@@ -247,6 +334,10 @@ export async function googleCallback(req, res) {
        SET refresh_token_encrypted = EXCLUDED.refresh_token_encrypted, connected_at = now()`,
       [entry.userId, encrypt(refreshToken, entry.userId)]
     );
+    // It may be a different Google account now, so every task is sent again.
+    await pool.query('UPDATE task_google_events SET synced = NULL WHERE user_id = $1', [entry.userId]);
+    syncErrors.delete(entry.userId);
+    syncUser(entry.userId);
     finish('connected');
   } catch (e) {
     console.error(`Google connect: ${e.message}`);

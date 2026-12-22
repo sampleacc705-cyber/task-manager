@@ -196,7 +196,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .cal-add { border: 0; background: transparent; color: var(--muted); width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border-radius: 6px; }
 .cal-day:hover .cal-add, .cal-add:focus-visible { background: var(--accent-soft); color: var(--accent); }
 button.cal-item { border: 0; text-align: left; }
-button.cal-item:hover { background: #e0d5ff; }
+button.cal-task:hover { background: #e0d5ff; }
 .cal-day { cursor: pointer; background: var(--surface); min-height: 96px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .cal-day.other { background: var(--surface-2); }
 .cal-day.other .cal-num { color: var(--muted); }
@@ -206,5 +206,5 @@ button.cal-item:hover { background: #e0d5ff; }
 .cal-task { background: #efe9ff; color: #5a3be0; }
 .cal-task.done { text-decoration: line-through; opacity: .65; }
 .cal-event { background: #e2f8f0; color: #0f7352; }
-a.cal-event:hover { text-decoration: underline; }
+button.cal-event:hover { background: #c9f0e1; }
 .cal-legend { margin-top: 12px; }

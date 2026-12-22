@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { pool } from './db.js';
 import { authRouter, requireAuth } from './auth.js';
-import { googleCallback, googleRouter } from './google.js';
+import { googleCallback, googleRouter, syncTasks } from './google.js';
 
 const app = express();
 app.use(cors({ origin: 'http://localhost:3000' }));
@@ -81,6 +81,7 @@ app.post('/api/tasks', async (req, res, next) => {
       `INSERT INTO tasks (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING ${COLUMNS}`,
       keys.map((k) => values[k])
     );
+    syncTasks();
     res.status(201).json(rows[0]);
   } catch (e) { next(e); }
 });
@@ -101,6 +102,7 @@ app.patch('/api/tasks/:id', async (req, res, next) => {
       `UPDATE tasks SET ${keys.map((k, i) => `${k} = $${i + 1}`).join(', ')} WHERE id = $${keys.length + 1} RETURNING ${COLUMNS}`,
       [...keys.map((k) => values[k]), id]
     );
+    syncTasks();
     res.json(rows[0]);
   } catch (e) { next(e); }
 });
@@ -109,6 +111,7 @@ app.delete('/api/tasks/:id', async (req, res, next) => {
   try {
     const { rowCount } = await pool.query('DELETE FROM tasks WHERE id = $1', [Number(req.params.id)]);
     if (!rowCount) return res.status(404).json({ error: 'Task not found' });
+    syncTasks();
     res.status(204).end();
   } catch (e) { next(e); }
 });
@@ -119,4 +122,7 @@ app.use((err, _req, res, _next) => {
 });
 
 const port = Number(process.env.PORT) || 4000;
-app.listen(port, () => console.log(`API listening on http://localhost:${port}`));
+app.listen(port, () => {
+  console.log(`API listening on http://localhost:${port}`);
+  syncTasks(); // sends changes that could not be sent before the app last closed
+});

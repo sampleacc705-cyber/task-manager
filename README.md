@@ -61,7 +61,8 @@ Existing tasks keep their data: `npm run dev` adds the board's columns (status, 
 
 ## Calendar, Sheets and Mail
 
-- **Calendar** shows a month of task due dates, plus events from your main Google calendar once Google is connected in Settings. Click a day to add a task due then, or a task to edit it; tasks stay in this app and are not copied to Google. The Google Calendar API must be turned on for the project in Google Cloud.
+- **Calendar** shows a month of task due dates, plus events from your main Google calendar once Google is connected in Settings. Click a day to add a task due then, or a task to edit it; click a Google event to edit it in Google Calendar. The Google Calendar API must be turned on for the project in Google Cloud.
+- **Tasks in Google Calendar:** every task with a due date becomes an all-day event in the main calendar of each connected account, and is updated or deleted with the task. This goes one way: changing that event in Google does not change the task. Disconnecting leaves the events in Google.
 - **Sheets** and **Mail** open Google Sheets and Gmail in a new tab. The app has no access to either.
 
 ## API
@@ -70,8 +71,9 @@ Existing tasks keep their data: `npm run dev` adds the board's columns (status, 
 - `POST /api/auth/logout`
 - `GET /api/auth/me` → `{ user }` (`null` when signed out)
 
-- `GET /api/google/status` → `{ connected }` (signed-in session needed, as for the next three)
+- `GET /api/google/status` → `{ connected, syncError }` (signed-in session needed for all `/api/google` routes)
 - `GET /api/google/events?from=&to=` → `{ connected, events }`, from the main calendar
+- `PATCH /api/google/events/:id` `{ title, allDay, start, end }` and `DELETE /api/google/events/:id`
 - `POST /api/google/connect` → `{ url }`, Google's consent page
 - `POST /api/google/disconnect` → `{ connected, revoked }`
 - `GET /auth/google/callback` is where Google sends the browser back
