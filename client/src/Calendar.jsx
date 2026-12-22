@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
-import { api, todayISO } from './api.js';
+import { useCallback, useEffect, useState } from 'react';
+import { api, formatDate, todayISO } from './api.js';
+import { PlusIcon } from './Icons.jsx';
 import Sidebar from './Sidebar.jsx';
+import TaskModal from './TaskModal.jsx';
 
 const iso = (date) => date.toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
 const addDays = (date, n) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + n);
@@ -32,10 +34,28 @@ export default function Calendar({ user, onSignOut, navigate }) {
   const [events, setEvents] = useState([]);
   const [connected, setConnected] = useState(null); // null: not known yet
   const [error, setError] = useState('');
+  const [modal, setModal] = useState(null); // { task } to edit, { date } to create
 
-  useEffect(() => {
-    api('/tasks').then((d) => setTasks(d.tasks), (e) => setError(e.message));
-  }, []);
+  const closeModal = useCallback(() => setModal(null), []);
+  const loadTasks = useCallback(() => api('/tasks').then((d) => setTasks(d.tasks), (e) => setError(e.message)), []);
+  useEffect(() => { loadTasks(); }, [loadTasks]);
+
+  // Runs a change, then closes the form and reloads. Returns false, leaving the form open, if it failed.
+  async function change(path, options) {
+    try {
+      await api(path, options);
+    } catch (e) {
+      setError(e.message);
+      return false;
+    }
+    setError('');
+    setModal(null);
+    await loadTasks();
+    return true;
+  }
+
+  const save = (fields) => change(modal.task ? `/tasks/${modal.task.id}` : '/tasks', { method: modal.task ? 'PATCH' : 'POST', body: JSON.stringify(fields) });
+  const remove = (task) => window.confirm(`Delete "${task.title}"?`) && change(`/tasks/${task.id}`, { method: 'DELETE' });
 
   useEffect(() => {
     let current = true; // false once another month is chosen, so a late answer is ignored
@@ -77,10 +97,11 @@ export default function Calendar({ user, onSignOut, navigate }) {
         <section className="board-panel">
           <div className="board-head">
             <h2 aria-live="polite">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>
-            <div>
+            <div className="cal-actions">
               <button className="btn-ghost" onClick={() => move(-1)} aria-label="Previous month">‹</button>
               <button className="btn-ghost" onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button>
               <button className="btn-ghost" onClick={() => move(1)} aria-label="Next month">›</button>
+              <button className="btn-primary" onClick={() => setModal({ date: today })}><PlusIcon width={16} height={16} /> Create Task</button>
             </div>
           </div>
           <div className="cal-scroll">
@@ -89,13 +110,16 @@ export default function Calendar({ user, onSignOut, navigate }) {
               {days.map((d) => {
                 const key = iso(d);
                 return (
-                  <div key={key} data-date={key} className={`cal-day ${d.getMonth() === month.getMonth() ? '' : 'other'} ${key === today ? 'today' : ''}`}>
-                    <span className="cal-num">{d.getDate()}</span>
+                  <div key={key} data-date={key} className={`cal-day ${d.getMonth() === month.getMonth() ? '' : 'other'} ${key === today ? 'today' : ''}`} onClick={() => setModal({ date: key })}>
+                    <div className="cal-day-head">
+                      <span className="cal-num">{d.getDate()}</span>
+                      <button className="cal-add" aria-label={`Add task on ${formatDate(key)}`} title="Add task"><PlusIcon width={14} height={14} /></button>
+                    </div>
                     {tasks.filter((t) => t.due_date === key).map((t) => (
-                      <span key={`t${t.id}`} className={`cal-item cal-task ${t.done ? 'done' : ''}`} title={`Task: ${t.title}`}>{t.title}</span>
+                      <button key={`t${t.id}`} className={`cal-item cal-task ${t.done ? 'done' : ''}`} title={`Edit task: ${t.title}`} onClick={(e) => { e.stopPropagation(); setModal({ task: t }); }}>{t.title}</button>
                     ))}
                     {spans.filter((s) => s.days[0] <= key && key <= s.days[1]).map(({ event, days: [first] }) => (
-                      <a key={event.id} className="cal-item cal-event" href={event.link} target="_blank" rel="noreferrer" title={event.title}>
+                      <a key={event.id} className="cal-item cal-event" href={event.link} target="_blank" rel="noreferrer" title={event.title} onClick={(e) => e.stopPropagation()}>
                         {!event.allDay && first === key && `${timeOf(event)} `}{event.title}
                       </a>
                     ))}
@@ -107,6 +131,17 @@ export default function Calendar({ user, onSignOut, navigate }) {
           <p className="cal-legend muted small"><span className="cal-item cal-task">Task due</span> <span className="cal-item cal-event">Google event</span></p>
         </section>
       </div>
+
+      {modal && (
+        <TaskModal
+          task={modal.task}
+          initialDueDate={modal.date}
+          categories={[...new Set(tasks.map((t) => t.category).filter(Boolean))].sort()}
+          onSave={save}
+          onDelete={() => remove(modal.task)}
+          onClose={closeModal}
+        />
+      )}
     </div>
   );
 }

@@ -61,7 +61,7 @@ Existing tasks keep their data: `npm run dev` adds the board's columns (status, 
 
 ## Calendar, Sheets and Mail
 
-- **Calendar** shows a month of task due dates, plus events from your main Google calendar once Google is connected in Settings. The Google Calendar API must be turned on for the project in Google Cloud.
+- **Calendar** shows a month of task due dates, plus events from your main Google calendar once Google is connected in Settings. Click a day to add a task due then, or a task to edit it; tasks stay in this app and are not copied to Google. The Google Calendar API must be turned on for the project in Google Cloud.
 - **Sheets** and **Mail** open Google Sheets and Gmail in a new tab. The app has no access to either.
 
 ## API

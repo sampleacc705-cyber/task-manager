@@ -3,12 +3,12 @@ import { COLUMNS } from './api.js';
 import { CloseIcon } from './Icons.jsx';
 
 // Create a task (task = null) or edit one.
-export default function TaskModal({ task, initialStatus = 'todo', categories, onSave, onDelete, onClose }) {
+export default function TaskModal({ task, initialStatus = 'todo', initialDueDate = '', categories, onSave, onDelete, onClose }) {
   const [form, setForm] = useState(() => ({
     title: task?.title ?? '',
     category: task?.category ?? '',
     description: task?.description ?? '',
-    dueDate: task?.due_date ?? '',
+    dueDate: task ? task.due_date ?? '' : initialDueDate,
     status: task?.status ?? initialStatus,
     progress: task?.progress ?? 0,
   }));

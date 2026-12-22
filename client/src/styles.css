@@ -191,7 +191,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .cal-scroll { overflow-x: auto; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(90px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; min-width: 640px; }
 .cal-weekday { background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; padding: 8px; }
-.cal-day { background: var(--surface); min-height: 96px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cal-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.cal-day-head { display: flex; align-items: center; justify-content: space-between; }
+.cal-add { border: 0; background: transparent; color: var(--muted); width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border-radius: 6px; }
+.cal-day:hover .cal-add, .cal-add:focus-visible { background: var(--accent-soft); color: var(--accent); }
+button.cal-item { border: 0; text-align: left; }
+button.cal-item:hover { background: #e0d5ff; }
+.cal-day { cursor: pointer; background: var(--surface); min-height: 96px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .cal-day.other { background: var(--surface-2); }
 .cal-day.other .cal-num { color: var(--muted); }
 .cal-num { font-size: 12px; font-weight: 600; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; }
