@@ -2,8 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import Board from './Board.jsx';
 import { ForgotPasswordPage, LoginPage } from './Login.jsx';
+import Calendar from './Calendar.jsx';
+import Settings from './Settings.jsx';
 
 const PUBLIC_PATHS = ['/login', '/forgot-password'];
+const PAGES = { '/calendar': Calendar, '/settings': Settings };
 
 export default function App() {
   const [user, setUser] = useState(undefined); // undefined: still checking, null: signed out
@@ -43,5 +46,6 @@ export default function App() {
     return path === '/forgot-password' ? <ForgotPasswordPage navigate={navigate} /> : <LoginPage onSignedIn={setUser} navigate={navigate} />;
   }
   if (PUBLIC_PATHS.includes(path)) return null; // about to move to the board
-  return <Board user={user} onSignOut={signOut} />;
+  const Page = PAGES[path] ?? Board;
+  return <Page user={user} onSignOut={signOut} navigate={navigate} />;
 }

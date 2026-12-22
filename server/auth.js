@@ -34,7 +34,7 @@ export const normaliseEmail = (email) => String(email ?? '').trim().toLowerCase(
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 
-function readCookie(req, name) {
+export function readCookie(req, name) {
   for (const part of (req.headers.cookie ?? '').split(';')) {
     const [key, ...rest] = part.trim().split('=');
     if (key === name) return decodeURIComponent(rest.join('='));

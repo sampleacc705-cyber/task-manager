@@ -39,3 +39,10 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions (user_id);
+
+-- Google Calendar: one connection per account.
+CREATE TABLE IF NOT EXISTS google_connections (
+  user_id                 INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  refresh_token_encrypted TEXT NOT NULL,         -- AES-256-GCM; the key is TOKEN_ENCRYPTION_KEY in .env
+  connected_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+);

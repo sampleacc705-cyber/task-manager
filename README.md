@@ -34,6 +34,22 @@ It asks for the password twice (at least 8 characters) without showing it. Setti
 - After 5 wrong passwords for an email, that email is locked for 15 minutes.
 - All signed-in accounts share the same tasks.
 
+## Connecting Google Calendar
+
+1. In `.env`, fill in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the OAuth client (type: Web application) in Google Cloud. Its authorised redirect URI must be `http://localhost:4000/auth/google/callback`.
+2. Make an encryption key and put it in `TOKEN_ENCRYPTION_KEY`:
+
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   ```
+
+3. Restart the app, open **Settings** and choose **Connect Google**.
+
+- The only permission asked for is Google Calendar (`https://www.googleapis.com/auth/calendar`).
+- Each account has its own connection. The refresh token is stored encrypted (AES-256-GCM) in `google_connections` and is never sent to the browser.
+- **Disconnect** deletes the saved token and revokes it at Google.
+- If `TOKEN_ENCRYPTION_KEY` changes, saved tokens can't be read any more: disconnect and connect again.
+
 ## Using the board
 
 - **Columns:** Started, On Going, Completed. Drag a card to another column, or use its `…` menu (Move to …, Edit, Delete).
@@ -43,11 +59,22 @@ It asks for the password twice (at least 8 characters) without showing it. Setti
 
 Existing tasks keep their data: `npm run dev` adds the board's columns (status, category, description, progress) to the `tasks` table on start.
 
+## Calendar, Sheets and Mail
+
+- **Calendar** shows a month of task due dates, plus events from your main Google calendar once Google is connected in Settings. The Google Calendar API must be turned on for the project in Google Cloud.
+- **Sheets** and **Mail** open Google Sheets and Gmail in a new tab. The app has no access to either.
+
 ## API
 
 - `POST /api/auth/login` `{ email, password }` → sets the session cookie
 - `POST /api/auth/logout`
 - `GET /api/auth/me` → `{ user }` (`null` when signed out)
+
+- `GET /api/google/status` → `{ connected }` (signed-in session needed, as for the next three)
+- `GET /api/google/events?from=&to=` → `{ connected, events }`, from the main calendar
+- `POST /api/google/connect` → `{ url }`, Google's consent page
+- `POST /api/google/disconnect` → `{ connected, revoked }`
+- `GET /auth/google/callback` is where Google sends the browser back
 
 All `/api/tasks` routes need a signed-in session (401 otherwise):
 

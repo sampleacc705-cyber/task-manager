@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, COLUMNS } from './api.js';
-import { BoardIcon, PlusIcon, SearchIcon } from './Icons.jsx';
+import { PlusIcon, SearchIcon } from './Icons.jsx';
+import Sidebar from './Sidebar.jsx';
 import TaskCard from './TaskCard.jsx';
 import TaskModal from './TaskModal.jsx';
 import Overview from './Overview.jsx';
 
-export default function Board({ user, onSignOut }) {
+export default function Board({ user, onSignOut, navigate }) {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -90,10 +91,7 @@ export default function Board({ user, onSignOut }) {
 
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label="Main">
-        <div className="logo" aria-hidden="true"><span /><span /><span /></div>
-        <a className="nav-item active" href="#board" aria-current="page" title="Board"><BoardIcon /></a>
-      </nav>
+      <Sidebar current="/" navigate={navigate} />
 
       <div className="main">
         <header className="topbar">
